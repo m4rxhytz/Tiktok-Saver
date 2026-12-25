@@ -200,6 +200,48 @@ data class SlideshowEditorState(
     val aspectRatio: SlideshowAspectRatio = SlideshowAspectRatio.VERTICAL_9_16
 )
 
+data class ApkAssetCandidate(
+    val name: String,
+    val downloadUrl: String,
+    val sizeBytes: Long
+)
+
+data class AppUpdateInfo(
+    val currentVersion: String,
+    val latestVersion: String,
+    val hasUpdate: Boolean,
+    val releaseTitle: String,
+    val releaseNotes: String,
+    val publishedAt: String,
+    val apkUrl: String,
+    val apkName: String,
+    val apkSizeBytes: Long,
+    val releaseUrl: String
+)
+
+enum class AppUpdateInstallPhase {
+    IDLE,
+    CHECKING,
+    DOWNLOADING,
+    NEEDS_PERMISSION,
+    INSTALLING,
+    SUCCESS,
+    ERROR
+}
+
+data class AppUpdateState(
+    val installedVersion: String = "3.2.0",
+    val phase: AppUpdateInstallPhase = AppUpdateInstallPhase.IDLE,
+    val info: AppUpdateInfo? = null,
+    val downloadPercent: Int? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val cachedApkFileName: String? = null,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+    val showDialog: Boolean = false
+)
+
 data class UiState(
     val urlInput: String = "",
     val engineMode: EngineMode = EngineMode.LOCAL_DEVICE,
@@ -253,6 +295,7 @@ data class UiState(
     val showSettingsDialog: Boolean = false,
     val showBatchDialog: Boolean = false,
     val slideshowEditor: SlideshowEditorState? = null,
+    val appUpdate: AppUpdateState = AppUpdateState(),
     val hasUnseenHistory: Boolean = false,
     val selectedTab: AppTab = AppTab.DOWNLOAD
 ) {

@@ -50,6 +50,7 @@ fun SettingsDialog(
     onEngineModeChanged: (EngineMode) -> Unit,
     onUpdateYtDlp: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onOpenAppUpdate: () -> Unit = {},
     onImportCookies: () -> Unit,
     onClearCookies: () -> Unit,
     onFileNameTemplateChanged: (FileNameTemplate) -> Unit,
@@ -75,6 +76,36 @@ fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text("Actualización de la app", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Versión instalada: v${state.appUpdate.installedVersion}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        state.appUpdate.info?.takeIf { it.hasUpdate }?.let { upd ->
+                            Text(
+                                text = "¡Disponible v${upd.latestVersion}!",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ClipSaverPalette.SuccessGreen
+                            )
+                        }
+                    }
+                    OutlinedButton(onClick = onOpenAppUpdate) {
+                        Icon(painterResource(R.drawable.ic_refresh), contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (state.appUpdate.info?.hasUpdate == true) "Actualizar" else "Buscar")
+                    }
+                }
+
+                HorizontalDivider(color = ClipSaverPalette.DividerSubtle)
+
                 Text("Motor de descarga", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(

@@ -115,6 +115,7 @@ fun MainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.checkClipboardText(clipboard.getText()?.text)
+                viewModel.onAppResumedForUpdate()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -187,7 +188,7 @@ fun MainScreen(
                 Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Clip Saver", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        if (state.engineMode == EngineMode.LOCAL_DEVICE) "v3.1.0 · Motor local sin PC" else "v3.1.0 · Servidor remoto",
+                        if (state.engineMode == EngineMode.LOCAL_DEVICE) "v3.2.0 · Motor local sin PC" else "v3.2.0 · Servidor remoto",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -228,6 +229,35 @@ fun MainScreen(
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
                 NavigationDrawerItem(
+                    label = {
+                        Text(
+                            if (state.appUpdate.info?.hasUpdate == true) {
+                                "Actualizar app (v${state.appUpdate.info?.latestVersion})"
+                            } else {
+                                "Actualizaciones de la app"
+                            }
+                        )
+                    },
+                    selected = false,
+                    onClick = { viewModel.openAppUpdateDialog(); scope.launch { drawerState.close() } },
+                    icon = {
+                        Box {
+                            Icon(painterResource(R.drawable.ic_download), contentDescription = null)
+                            if (state.appUpdate.info?.hasUpdate == true) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-1).dp)
+                                        .clip(CircleShape)
+                                        .background(ClipSaverPalette.Crimson)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+                NavigationDrawerItem(
                     label = { Text("Carpeta de destino") },
                     selected = false,
                     onClick = { folderPickerLauncher.launch(null); scope.launch { drawerState.close() } },
@@ -249,6 +279,7 @@ fun MainScreen(
             topBar = {
                 ClipSaverTopBar(
                     engineMode = state.engineMode,
+                    hasAppUpdate = state.appUpdate.info?.hasUpdate == true,
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onEngineClick = viewModel::openSettings
                 )
@@ -275,6 +306,7 @@ fun MainScreen(
                             } else viewModel.analyzeOrDownload()
                         },
                         onOpenBatch = viewModel::openBatchDialog,
+                        onOpenAppUpdate = viewModel::openAppUpdateDialog,
                         onSelectFormat = viewModel::selectFormat,
                         onCustomFileNameChanged = viewModel::onCustomFileNameChanged,
                         onEmbedMetadataChanged = viewModel::onEmbedMetadataChanged,
@@ -360,6 +392,19 @@ fun MainScreen(
         )
     }
 
+    if (state.appUpdate.showDialog) {
+        AppUpdateDialog(
+            updateState = state.appUpdate,
+            onDismiss = viewModel::closeAppUpdateDialog,
+            onCheckAgain = { viewModel.checkForAppUpdate(silent = false) },
+            onDownloadAndInstall = viewModel::startAppUpdateDownloadAndInstall,
+            onCancelDownload = viewModel::cancelAppUpdateDownload,
+            onOpenPermissionSettings = viewModel::openInstallPermissionSettings,
+            onInstallCached = viewModel::installCachedAppUpdate,
+            onSaveToDownloads = viewModel::saveCachedAppUpdateToDownloads
+        )
+    }
+
     if (state.showSettingsDialog) {
         SettingsDialog(
             state = state,
@@ -367,6 +412,10 @@ fun MainScreen(
             onEngineModeChanged = viewModel::setEngineMode,
             onUpdateYtDlp = viewModel::updateLocalYtDlp,
             onCheckUpdates = viewModel::checkForUpdates,
+            onOpenAppUpdate = {
+                viewModel.closeSettings()
+                viewModel.openAppUpdateDialog()
+            },
             onImportCookies = { cookiesPickerLauncher.launch(arrayOf("text/plain", "*/*")) },
             onClearCookies = viewModel::clearUserCookies,
             onFileNameTemplateChanged = viewModel::setFileNameTemplate,
@@ -385,11 +434,28 @@ fun MainScreen(
 }
 
 @Composable
-private fun ClipSaverTopBar(engineMode: EngineMode, onMenuClick: () -> Unit, onEngineClick: () -> Unit) {
+private fun ClipSaverTopBar(
+    engineMode: EngineMode,
+    hasAppUpdate: Boolean = false,
+    onMenuClick: () -> Unit,
+    onEngineClick: () -> Unit
+) {
     Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onMenuClick) {
-                Icon(painterResource(R.drawable.ic_menu), contentDescription = "Menú", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
+                Box {
+                    Icon(painterResource(R.drawable.ic_menu), contentDescription = "Menú", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
+                    if (hasAppUpdate) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp, y = (-2).dp)
+                                .clip(CircleShape)
+                                .background(ClipSaverPalette.Crimson)
+                        )
+                    }
+                }
             }
             Spacer(Modifier.width(4.dp))
             Text("Clip Saver", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))

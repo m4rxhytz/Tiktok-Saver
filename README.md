@@ -1,6 +1,6 @@
-# Tiktok Saver (Clip Saver) v3.1.0
+# Tiktok Saver (Clip Saver) v3.2.0
 
-Aplicación Android autónoma en **Kotlin + Jetpack Compose (Material 3)** sin anuncios, con motor **`yt-dlp` + `FFmpeg` integrado**, soporte para **videos, audios y carruseles de fotos**, **editor interactivo de video para fotos con música**, y backend opcional en FastAPI/Docker.
+Aplicación Android autónoma en **Kotlin + Jetpack Compose (Material 3)** sin anuncios, con motor **`yt-dlp` + `FFmpeg` integrado**, soporte para **videos, audios y carruseles de fotos**, **editor interactivo de video para fotos con música**, **actualización automática en 1 clic desde la app**, y backend opcional en FastAPI/Docker.
 
 ## Descarga directa (APK)
 
@@ -8,22 +8,27 @@ Descarga la última versión firmada desde [**Releases**](https://github.com/m4r
 
 | Archivo | Arquitectura | Recomendación |
 | --- | --- | --- |
-| `Tiktok-Saver-v3.1.0-arm64-v8a.apk` | `arm64-v8a` (`~54.65 MB`) | **Recomendado** para la mayoría de móviles Android modernos |
-| `Tiktok-Saver-v3.1.0-armeabi-v7a.apk` | `armeabi-v7a` (`~48.31 MB`) | Dispositivos Android antiguos de 32 bits |
-| `Tiktok-Saver-v3.1.0-universal.apk` | Universal (`~193.30 MB`) | Incluye todas las arquitecturas |
+| `Tiktok-Saver-v3.2.0-arm64-v8a.apk` | `arm64-v8a` | **Recomendado** para la mayoría de móviles Android modernos |
+| `Tiktok-Saver-v3.2.0-armeabi-v7a.apk` | `armeabi-v7a` | Dispositivos Android antiguos de 32 bits |
+| `Tiktok-Saver-v3.2.0-universal.apk` | Universal | Incluye todas las arquitecturas |
 
 Instalar por USB con `adb`:
 ```powershell
-adb install -r "Tiktok-Saver-v3.1.0-arm64-v8a.apk"
+adb install -r "Tiktok-Saver-v3.2.0-arm64-v8a.apk"
 ```
+
+## Novedades v3.2.0
+- **Actualización automática en 1 clic dentro de la app (`AppUpdater` + `UpdateInstallReceiver`):**
+  - Comprueba automáticamente GitHub Releases (`m4rxhytz/Tiktok-Saver`) al abrir la app y muestra un banner en Inicio y un aviso en el menú lateral cuando hay una nueva versión.
+  - Selecciona automáticamente el APK correcto para tu arquitectura (`arm64-v8a` / `armeabi-v7a` / `universal`).
+  - Descarga con barra de progreso, validación estricta de dominios HTTPS (también en redirecciones) y límite de tamaño.
+  - Instala con `PackageInstaller.Session` (con respaldo `FileProvider` y opción **"Guardar en Descargas"** para dispositivos restrictivos como Honor/MagicOS o MIUI).
+  - Gestiona el permiso **"Instalar apps desconocidas"** y reanuda la instalación automáticamente al volver a la app.
 
 ## Novedades v3.1.0
 - **Editor interactivo de video para carruseles y fotos (`CarouselEditorDialog`):**
   - Abre el editor desde cualquier carrusel analizado (**Editar video**) o desde álbumes de fotos guardados en el **Historial** (**Video**).
-  - Controla **cuándo aparece cada foto** (`inicio → fin`), su **duración individual** (`0.5s` a `20s`, botones `-0.5s`/`+0.5s`) y el **orden** (subir/bajar/quitar).
-  - **Línea de tiempo segmentada** interactiva con *scrubber*, vista previa en vivo sincronizada con `ExoPlayer` y atajos rápidos de duración total (`5s`, `10s`, `15s`, `30s`).
-  - Transiciones **Corte directo** o **Fundido** (`xfade` exacto con FFmpeg), relación de aspecto **`9:16`**, **`1:1`** o **`16:9`**.
-  - **Música original o audio personalizado** desde el teléfono, slider de inicio (`0s` a `60s`) y *fade-out* automático al final.
+  - Controla cuándo aparece cada foto (`inicio → fin`), duración individual (`0.5s` a `20s`), orden, línea de tiempo segmentada con vista previa en vivo (`ExoPlayer`), transiciones **Corte directo** / **Fundido** (`xfade` con FFmpeg), relación **`9:16` / `1:1` / `16:9`**, y música original o personalizada con *fade-out*.
 
 ## Características v3.0.0
 - **Carruseles de fotos completos:** extracción pública (`/photo/` de TikTok e imágenes directas), descarga paralela, reintento de fallidas, visor fullscreen con zoom y registro en Historial.

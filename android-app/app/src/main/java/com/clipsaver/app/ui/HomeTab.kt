@@ -106,6 +106,7 @@ fun HomeTab(
     onDismissClipboard: () -> Unit,
     onDownloadClick: () -> Unit,
     onOpenBatch: () -> Unit,
+    onOpenAppUpdate: () -> Unit = {},
     onSelectFormat: (String) -> Unit,
     onCustomFileNameChanged: (String) -> Unit,
     onEmbedMetadataChanged: (Boolean) -> Unit,
@@ -141,6 +142,49 @@ fun HomeTab(
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        state.appUpdate.info?.takeIf { it.hasUpdate }?.let { updateInfo ->
+            Surface(
+                color = ClipSaverPalette.Crimson.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, ClipSaverPalette.Crimson.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenAppUpdate() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_refresh),
+                        contentDescription = null,
+                        tint = ClipSaverPalette.CrimsonGradStart,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Nueva versión v${updateInfo.latestVersion} disponible",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ClipSaverPalette.TextPrimary
+                        )
+                        Text(
+                            text = "Toca aquí para descargar e instalar en un clic.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ClipSaverPalette.CrimsonSoftText
+                        )
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = ClipSaverPalette.CrimsonGradStart,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
         state.clipboardSuggestionUrl?.let { clipUrl ->
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,

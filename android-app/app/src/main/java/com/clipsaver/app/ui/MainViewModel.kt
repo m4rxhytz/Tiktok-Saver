@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.clipsaver.app.data.AppUpdater
 import com.clipsaver.app.data.CacheManager
 import com.clipsaver.app.data.CarouselExtractor
 import com.clipsaver.app.data.LanDiscovery
@@ -14,6 +15,8 @@ import com.clipsaver.app.data.UpdateChecker
 import com.clipsaver.app.data.VideoRepository
 import com.clipsaver.app.model.AppTab
 import com.clipsaver.app.model.AppThemeMode
+import com.clipsaver.app.model.AppUpdateInstallPhase
+import com.clipsaver.app.model.AppUpdateState
 import com.clipsaver.app.model.BackendConnectionStatus
 import com.clipsaver.app.model.CarouselMetadata
 import com.clipsaver.app.model.CarouselSlide
@@ -29,6 +32,7 @@ import com.clipsaver.app.model.SubtitleLanguage
 import com.clipsaver.app.model.UiState
 import com.clipsaver.app.service.DownloadCoordinator
 import com.clipsaver.app.service.DownloadForegroundService
+import com.clipsaver.app.service.UpdateInstallReceiver
 import com.clipsaver.app.util.SlideshowMath
 import com.clipsaver.app.util.UrlUtils
 import kotlinx.coroutines.CancellationException
@@ -79,6 +83,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             backendUrl = settingsStore.loadBackendUrl(),
             apiKey = settingsStore.loadApiKey(),
             hasConfiguredBackend = settingsStore.hasConfiguredBackend(),
+            appUpdate = AppUpdateState(installedVersion = AppUpdater.getInstalledVersionName(application)),
             history = settingsStore.loadHistory()
         )
     )
@@ -87,6 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastObservedEventVersion = 0L
     private var lastDismissedClipboardUrl: String? = null
     private var carouselSaveJob: Job? = null
+    private var appUpdateJob: Job? = null
 
     init {
         DownloadCoordinator.restoreFromStore(settingsStore)
@@ -125,6 +131,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshHistoryAvailability()
         refreshCacheSize()
         loadLocalEngineVersion()
+
+        viewModelScope.launch {
+            UpdateInstallReceiver.installEvents.collect { evt ->
+                _uiState.update { state ->
+                    val nextPhase = when (evt.statusName) {
+                        "success" -> AppUpdateInstallPhase.SUCCESS
+                        "cancelled" -> AppUpdateInstallPhase.IDLE
+                        else -> AppUpdateInstallPhase.ERROR
+                    }
+                    state.copy(
+                        appUpdate = state.appUpdate.copy(
+                            phase = nextPhase,
+                            statusMessage = if (evt.statusName == "success" || evt.statusName == "cancelled") evt.message else null,
+                            errorMessage = if (evt.statusName == "failed") evt.message else null
+                        )
+                    )
+                }
+            }
+        }
+        checkForAppUpdate(silent = true)
     }
 
     private fun loadLocalEngineVersion() {
@@ -1315,6 +1341,270 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = "Caché liberada: ${UrlUtils.formatBytes(freed)}"
                 )
             }
+        }
+    }
+
+    fun openAppUpdateDialog() {
+        val current = _uiState.value.appUpdate
+        _uiState.update { it.copy(appUpdate = it.appUpdate.copy(showDialog = true)) }
+        if (current.info == null && current.phase != AppUpdateInstallPhase.CHECKING && current.phase != AppUpdateInstallPhase.DOWNLOADING) {
+            checkForAppUpdate(silent = false)
+        }
+    }
+
+    fun closeAppUpdateDialog() {
+        _uiState.update { it.copy(appUpdate = it.appUpdate.copy(showDialog = false)) }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.appUpdate.phase == AppUpdateInstallPhase.DOWNLOADING) return
+        viewModelScope.launch {
+            if (!silent) {
+                _uiState.update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            phase = AppUpdateInstallPhase.CHECKING,
+                            statusMessage = "Buscando actualizaciones en GitHub...",
+                            errorMessage = null
+                        )
+                    )
+                }
+            }
+            AppUpdater.checkForAppUpdate(getApplication())
+                .onSuccess { info ->
+                    _uiState.update { state ->
+                        val msg = if (info.hasUpdate) {
+                            "Nueva versión disponible: v${info.latestVersion}"
+                        } else {
+                            "Tienes la última versión (v${info.currentVersion})."
+                        }
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                installedVersion = info.currentVersion,
+                                phase = AppUpdateInstallPhase.IDLE,
+                                info = info,
+                                statusMessage = if (silent && !info.hasUpdate) null else msg,
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    if (!silent) {
+                        _uiState.update { state ->
+                            state.copy(
+                                appUpdate = state.appUpdate.copy(
+                                    phase = AppUpdateInstallPhase.ERROR,
+                                    statusMessage = null,
+                                    errorMessage = err.message ?: "No se pudo verificar actualizaciones."
+                                )
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    fun startAppUpdateDownloadAndInstall() {
+        val info = _uiState.value.appUpdate.info ?: return
+        if (!info.hasUpdate || info.apkUrl.isBlank()) return
+
+        appUpdateJob?.cancel()
+        appUpdateJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    appUpdate = state.appUpdate.copy(
+                        phase = AppUpdateInstallPhase.DOWNLOADING,
+                        downloadPercent = 0,
+                        downloadedBytes = 0L,
+                        totalBytes = info.apkSizeBytes.takeIf { it > 0L } ?: -1L,
+                        statusMessage = "Descargando ${info.apkName}...",
+                        errorMessage = null
+                    )
+                )
+            }
+            val app = getApplication<Application>()
+            val downloadResult = AppUpdater.downloadUpdateApk(
+                context = app,
+                url = info.apkUrl,
+                fileName = info.apkName,
+                onProgress = { pct, downloaded, total ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                downloadPercent = pct,
+                                downloadedBytes = downloaded,
+                                totalBytes = total
+                            )
+                        )
+                    }
+                }
+            )
+
+            downloadResult.onSuccess { apkFile ->
+                if (!AppUpdater.canRequestPackageInstalls(app)) {
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                phase = AppUpdateInstallPhase.NEEDS_PERMISSION,
+                                cachedApkFileName = apkFile.name,
+                                downloadPercent = 100,
+                                statusMessage = "Descarga completa. Activa \"Instalar apps desconocidas\" para continuar.",
+                                errorMessage = null
+                            )
+                        )
+                    }
+                    return@onSuccess
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        appUpdate = state.appUpdate.copy(
+                            phase = AppUpdateInstallPhase.INSTALLING,
+                            cachedApkFileName = apkFile.name,
+                            downloadPercent = 100,
+                            statusMessage = "Abriendo instalador de Android...",
+                            errorMessage = null
+                        )
+                    )
+                }
+                AppUpdater.installApk(app, apkFile)
+                    .onFailure { err ->
+                        _uiState.update { state ->
+                            state.copy(
+                                appUpdate = state.appUpdate.copy(
+                                    phase = AppUpdateInstallPhase.ERROR,
+                                    statusMessage = null,
+                                    errorMessage = err.message ?: "No se pudo abrir el instalador."
+                                )
+                            )
+                        }
+                    }
+            }.onFailure { err ->
+                if (err is CancellationException) {
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                phase = AppUpdateInstallPhase.IDLE,
+                                downloadPercent = null,
+                                statusMessage = "Descarga de actualización cancelada.",
+                                errorMessage = null
+                            )
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                phase = AppUpdateInstallPhase.ERROR,
+                                downloadPercent = null,
+                                statusMessage = null,
+                                errorMessage = err.message ?: "Error al descargar la actualización."
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelAppUpdateDownload() {
+        appUpdateJob?.cancel()
+        appUpdateJob = null
+        _uiState.update { state ->
+            state.copy(
+                appUpdate = state.appUpdate.copy(
+                    phase = AppUpdateInstallPhase.IDLE,
+                    downloadPercent = null,
+                    statusMessage = "Descarga cancelada.",
+                    errorMessage = null
+                )
+            )
+        }
+    }
+
+    fun openInstallPermissionSettings() {
+        AppUpdater.openInstallPermissionSettings(getApplication())
+            .onFailure { err ->
+                _uiState.update { state ->
+                    state.copy(
+                        appUpdate = state.appUpdate.copy(
+                            errorMessage = err.message ?: "No se pudieron abrir los ajustes de instalación."
+                        )
+                    )
+                }
+            }
+    }
+
+    fun installCachedAppUpdate() {
+        val app = getApplication<Application>()
+        val fileName = _uiState.value.appUpdate.cachedApkFileName ?: return
+        val apkFile = File(AppUpdater.getCacheDir(app), AppUpdater.sanitizeApkFileName(fileName))
+        if (!AppUpdater.canRequestPackageInstalls(app)) {
+            _uiState.update { state ->
+                state.copy(
+                    appUpdate = state.appUpdate.copy(
+                        phase = AppUpdateInstallPhase.NEEDS_PERMISSION,
+                        statusMessage = "Activa \"Instalar apps desconocidas\" para Clip Saver y regresa."
+                    )
+                )
+            }
+            return
+        }
+        _uiState.update { state ->
+            state.copy(
+                appUpdate = state.appUpdate.copy(
+                    phase = AppUpdateInstallPhase.INSTALLING,
+                    statusMessage = "Abriendo instalador de Android...",
+                    errorMessage = null
+                )
+            )
+        }
+        AppUpdater.installApk(app, apkFile)
+            .onFailure { err ->
+                _uiState.update { state ->
+                    state.copy(
+                        appUpdate = state.appUpdate.copy(
+                            phase = AppUpdateInstallPhase.ERROR,
+                            statusMessage = null,
+                            errorMessage = err.message ?: "No se pudo abrir el instalador."
+                        )
+                    )
+                }
+            }
+    }
+
+    fun saveCachedAppUpdateToDownloads() {
+        val fileName = _uiState.value.appUpdate.cachedApkFileName ?: return
+        viewModelScope.launch {
+            AppUpdater.saveCachedApkToDownloads(getApplication(), fileName)
+                .onSuccess { path ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                statusMessage = "APK guardado en $path. Ábrelo desde Archivos para instalar."
+                            )
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                errorMessage = err.message ?: "No se pudo guardar el APK en Descargas."
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onAppResumedForUpdate() {
+        val upd = _uiState.value.appUpdate
+        if (upd.phase == AppUpdateInstallPhase.NEEDS_PERMISSION &&
+            upd.cachedApkFileName != null &&
+            AppUpdater.canRequestPackageInstalls(getApplication())
+        ) {
+            installCachedAppUpdate()
         }
     }
 
