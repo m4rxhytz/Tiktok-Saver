@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer accent ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,28a26,26 0 1,1 -0.01,0z"
+        android:strokeWidth="4"
+        android:strokeColor="#38BDF8" />
+    <!-- Subtle rose dot accent -->
+    <path
+        android:fillColor="#F43F5E"
+        android:pathData="M74,34m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+    <!-- Download arrow shaft -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M50,39h8v20h-8z" />
+    <!-- Download arrow head -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M39,55l15,15l15,-15z" />
+    <!-- Tray bar -->
+    <path
+        android:fillColor="#F43F5E"
+        android:pathData="M37,71h34v5h-34z" />
+</vector>
